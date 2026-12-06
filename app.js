@@ -246,6 +246,9 @@ const avgOf = pid => {
 const photosOf = pid => S.photos.filter(p => p.place_id === pid);
 const placeById = id => S.places.find(p => p.id === id);
 const matches = (p, f) => f === 'all' || p.kind === f;
+const KIND_LABEL = { memory: 'Vzpomínka', date: 'Date', wish: 'Chceme jet' };
+const kindLabel = k => KIND_LABEL[k] || 'Vzpomínka';
+const kindClass = k => (k === 'wish' || k === 'date') ? k : '';
 
 /* ---------- mapa ---------- */
 function initMap() {
@@ -263,7 +266,7 @@ function pinIcon(p) {
   const avg = avgOf(p.id);
   return L.divIcon({
     className: 'pin-wrap',
-    html: `<div class="pin ${p.kind === 'wish' ? 'wish' : ''}"><span>${avg !== null ? esc(Math.round(avg)) : ''}</span></div>`,
+    html: `<div class="pin ${kindClass(p.kind)}"><span>${avg !== null ? esc(Math.round(avg)) : ''}</span></div>`,
     iconSize: [32, 40], iconAnchor: [16, 38]
   });
 }
@@ -347,6 +350,7 @@ function placeForm(p, suggested = '', kindDefault = 'memory') {
   <form class="form" id="placeForm">
     <div class="seg" role="radiogroup">
       <button type="button" class="${kind === 'memory' ? 'on' : ''}" data-kind="memory">Byli jsme tu</button>
+      <button type="button" class="${kind === 'date' ? 'on' : ''}" data-kind="date">Date</button>
       <button type="button" class="${kind === 'wish' ? 'on' : ''}" data-kind="wish">Chceme jet</button>
     </div>
     <label>Název<input id="fTitle" required maxlength="80" value="${esc(p ? p.title : suggested)}" placeholder="Např. Vyhlídka nad Vltavou"></label>
@@ -427,7 +431,7 @@ function renderDetail() {
 
   openSheet(`
     <div class="sh-head">
-      <div><span class="badge ${p.kind === 'wish' ? 'wish' : ''}">${p.kind === 'wish' ? 'Chceme jet' : 'Vzpomínka'}</span></div>
+      <div><span class="badge ${kindClass(p.kind)}">${kindLabel(p.kind)}</span></div>
       <h2>${esc(p.title)}</h2>
       <p class="muted" style="margin:0">${p.visited_on ? esc(fmtDate(p.visited_on)) + ' · ' : ''}přidal(a) ${esc(nameOf(p.created_by))}${avg !== null ? ' · průměr ' + esc(avg) : ''}</p>
       <button class="close" data-act="closeSheet" aria-label="Zavřít">×</button>
@@ -663,7 +667,7 @@ function renderList() {
     return `<li><button class="card" data-open="${esc(p.id)}">
       <span class="thumb" ${url ? `style="background-image:url('${esc(url)}')"` : ''}>${url ? '' : '♥'}</span>
       <span><h3>${esc(p.title)}</h3>
-      <span class="meta"><span class="badge ${p.kind === 'wish' ? 'wish' : ''}">${p.kind === 'wish' ? 'Chceme jet' : 'Vzpomínka'}</span>
+      <span class="meta"><span class="badge ${kindClass(p.kind)}">${kindLabel(p.kind)}</span>
       ${p.visited_on ? ' ' + esc(fmtDate(p.visited_on)) : ''}</span>
       <span class="scores">${sc}</span></span>
     </button></li>`;
@@ -781,7 +785,7 @@ function openLinkSheet(b) {
     <button class="btn primary" style="width:100%" data-lact="new">Nový špendlík na mapě</button>
     ${places.length ? `<div class="sec">Nebo vyber existující místo</div>
     <ul class="pick">${places.map(p => `<li><button data-lact="pick" data-pid="${esc(p.id)}">${esc(p.title)}
-      <span class="muted" style="font-size:13px"> · ${p.kind === 'wish' ? 'Chceme jet' : 'Vzpomínka'}</span></button></li>`).join('')}</ul>` : ''}`);
+      <span class="muted" style="font-size:13px"> · ${kindLabel(p.kind)}</span></button></li>`).join('')}</ul>` : ''}`);
   $('#sheetBody').onclick = async e => {
     const el = e.target.closest('[data-lact]');
     if (!el) return;
@@ -843,10 +847,12 @@ function renderMe() {
   $('#pinBtn').textContent = hasPin() ? 'Zrušit PIN' : 'Nastavit PIN';
   $('#mePartner').textContent = others.length ? 'Společně s ' + others.map(nameOf).join(', ') : 'Partner(ka) se zatím nepřihlásil(a). Pošli jí odkaz na aplikaci.';
   const mem = S.places.filter(p => p.kind === 'memory').length;
-  const wish = S.places.length - mem;
+  const dates = S.places.filter(p => p.kind === 'date').length;
+  const wish = S.places.filter(p => p.kind === 'wish').length;
   const top = S.places.filter(p => avgOf(p.id) !== null).sort((a, b) => avgOf(b.id) - avgOf(a.id))[0];
   $('#stats').innerHTML = `
     <div class="stat"><b>${mem}</b><span>vzpomínek</span></div>
+    <div class="stat"><b>${dates}</b><span>dates</span></div>
     <div class="stat"><b>${wish}</b><span>přání</span></div>
     <div class="stat"><b>${S.photos.length}</b><span>fotek</span></div>
     ${top ? `<p class="top-place muted" style="grid-column:1/-1;margin:4px 0 0">Nejvýš hodnocené: <b style="color:var(--ink)">${esc(top.title)}</b> (${esc(avgOf(top.id))})</p>` : ''}`;

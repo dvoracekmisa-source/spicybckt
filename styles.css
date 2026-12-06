@@ -114,7 +114,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .me{padding:22px 16px 40px;display:grid;gap:16px;max-width:620px;margin:0 auto}
 .me h2{font:italic 600 34px/1.1 "Fraunces",Georgia,serif;color:var(--blush)}
 .me p{margin:0}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 10px;text-align:center}
 .stat b{display:block;font-size:28px;color:var(--ink)}
 .stat span{font-size:13px;color:var(--muted)}
@@ -153,7 +153,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .actions .wide{grid-column:1/-1}
 .actions a{text-decoration:none;display:grid;place-items:center}
 .form{display:grid;gap:14px}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--panel2);padding:4px;border-radius:14px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--panel2);padding:4px;border-radius:14px}
 .seg button{border:0;background:none;border-radius:10px;padding:10px;min-height:44px;cursor:pointer;font-weight:500}
 .seg button.on{background:var(--crimson);color:#fff}
 
@@ -204,3 +204,10 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .blink.linked{border-color:var(--wine)}
 .pick{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:50dvh;overflow:auto}
 .pick button{width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
+
+/* Dates – zelené */
+.pin.date{background:linear-gradient(135deg,#5ee39a,#22a35f 60%,#0f6b3c);border-color:#d6ffe6}
+.badge.date{background:#14532f;color:#c8f7da}
+.chip.on[data-f="date"]{background:#22a35f;border-color:#22a35f}
+@media(max-width:380px){.stat b{font-size:22px}.stat span{font-size:12px}}
+.seg button.on[data-kind="date"]{background:#22a35f}

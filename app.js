@@ -246,10 +246,10 @@ const avgOf = pid => {
 const photosOf = pid => S.photos.filter(p => p.place_id === pid);
 const placeById = id => S.places.find(p => p.id === id);
 const matches = (p, f) => f === 'all' || p.kind === f;
-const KIND_LABEL = { memory: 'Vzpomínka', date: 'Date', restaurant: 'Restaurace', wish: 'Chceme jet' };
+const KIND_LABEL = { memory: 'Vzpomínka', date: 'Date', restaurant: 'Restaurace', spicy: 'Spicy time', wish: 'Chceme jet' };
 const kindLabel = k => KIND_LABEL[k] || 'Vzpomínka';
-const kindClass = k => (k === 'wish' || k === 'date' || k === 'restaurant') ? k : '';
-const canHaveRestaurant = p => p.kind === 'memory' || p.kind === 'date';
+const kindClass = k => ['wish', 'date', 'restaurant', 'spicy'].includes(k) ? k : '';
+const canHaveRestaurant = p => p.kind === 'memory' || p.kind === 'date' || p.kind === 'spicy';
 
 /* ---------- mapa ---------- */
 function initMap() {
@@ -353,6 +353,7 @@ function placeForm(p, suggested = '', kindDefault = 'memory') {
       <button type="button" class="${kind === 'memory' ? 'on' : ''}" data-kind="memory">Byli jsme tu</button>
       <button type="button" class="${kind === 'date' ? 'on' : ''}" data-kind="date">Date</button>
       <button type="button" class="${kind === 'restaurant' ? 'on' : ''}" data-kind="restaurant">Restaurace</button>
+      <button type="button" class="${kind === 'spicy' ? 'on' : ''}" data-kind="spicy">Spicy time</button>
       <button type="button" class="${kind === 'wish' ? 'on' : ''}" data-kind="wish">Chceme jet</button>
     </div>
     <label>Název<input id="fTitle" required maxlength="80" value="${esc(p ? p.title : suggested)}" placeholder="Např. Vyhlídka nad Vltavou"></label>
@@ -911,11 +912,13 @@ function renderMe() {
   const dates = S.places.filter(p => p.kind === 'date').length;
   const wish = S.places.filter(p => p.kind === 'wish').length;
   const rests = S.places.filter(p => p.kind === 'restaurant').length;
+  const spicy = S.places.filter(p => p.kind === 'spicy').length;
   const top = S.places.filter(p => avgOf(p.id) !== null).sort((a, b) => avgOf(b.id) - avgOf(a.id))[0];
   $('#stats').innerHTML = `
     <div class="stat"><b>${mem}</b><span>vzpomínek</span></div>
     <div class="stat"><b>${dates}</b><span>dates</span></div>
     <div class="stat"><b>${rests}</b><span>restaurací</span></div>
+    <div class="stat"><b>${spicy}</b><span>spicy time</span></div>
     <div class="stat"><b>${wish}</b><span>přání</span></div>
     <div class="stat"><b>${S.photos.length}</b><span>fotek</span></div>
     ${top ? `<p class="top-place muted" style="grid-column:1/-1;margin:4px 0 0">Nejvýš hodnocené: <b style="color:var(--ink)">${esc(top.title)}</b> (${esc(avgOf(top.id))})</p>` : ''}`;

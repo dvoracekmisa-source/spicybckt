@@ -234,3 +234,10 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .seg button.on[data-kind="spicy"]{background:#ff5e1a}
 .rest-link.spicy{background:#7a2a0a;color:#ffe0cc}
 .seg button[data-kind="wish"]{grid-column:1/-1}
+
+/* Víc označení */
+.pin.multi{border-color:#fff3f6}
+.pin.wish span.dotc:empty::before{background:var(--dot)}
+.pin.wish span.dotc:not(:empty){background:var(--dot);border-radius:50%;width:22px;height:22px;display:grid;place-items:center;color:#fff}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.meta .badge{margin-right:4px}

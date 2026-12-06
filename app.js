@@ -245,11 +245,20 @@ const avgOf = pid => {
 };
 const photosOf = pid => S.photos.filter(p => p.place_id === pid);
 const placeById = id => S.places.find(p => p.id === id);
-const matches = (p, f) => f === 'all' || p.kind === f;
+const TAG_ORDER = ['memory', 'date', 'restaurant', 'spicy', 'wish'];
+const TAG_COLOR = { memory: '#d81b4a', date: '#22a35f', restaurant: '#2a7de1', spicy: '#ff5e1a' };
+const tagsOf = p => (p.tags && p.tags.length) ? TAG_ORDER.filter(t => p.tags.includes(t)) : [p.kind];
+const hasTag = (p, t) => tagsOf(p).includes(t);
+const primaryOf = tags => tags.includes('wish') ? 'wish' : (TAG_ORDER.find(t => tags.includes(t)) || 'memory');
+const matches = (p, f) => f === 'all' || hasTag(p, f);
 const KIND_LABEL = { memory: 'Vzpomínka', date: 'Date', restaurant: 'Restaurace', spicy: 'Spicy time', wish: 'Chceme jet' };
 const kindLabel = k => KIND_LABEL[k] || 'Vzpomínka';
 const kindClass = k => ['wish', 'date', 'restaurant', 'spicy'].includes(k) ? k : '';
-const canHaveRestaurant = p => p.kind === 'memory' || p.kind === 'date' || p.kind === 'spicy';
+const canHaveRestaurant = p => !hasTag(p, 'restaurant') && ['memory', 'date', 'spicy'].some(t => hasTag(p, t));
+const badgesOf = p => tagsOf(p).map(t => `<span class="badge ${kindClass(t)}">${kindLabel(t)}</span>`).join(' ');
+const labelsOf = p => tagsOf(p).map(kindLabel).join(' + ');
+// po návštěvě: z „Chceme jet“ se stane vzpomínka (ostatní označení zůstanou)
+const visitedTags = p => { const t = tagsOf(p).filter(x => x !== 'wish'); return t.length ? t : ['memory']; };
 
 /* ---------- mapa ---------- */
 function initMap() {
@@ -263,11 +272,27 @@ function initMap() {
   map.on('click', e => { if (S.placing) newPlace(e.latlng); });
 }
 
+function pinHtml(p, avg) {
+  const tags = tagsOf(p);
+  const cols = tags.filter(t => t !== 'wish').map(t => TAG_COLOR[t]);
+  const num = avg !== null ? esc(Math.round(avg)) : '';
+  // víc označení = špendlík rozdělený na barevné pruhy
+  const stripes = cols.length > 1
+    ? 'linear-gradient(135deg,' + cols.map((c, i) => `${c} ${Math.round(i / cols.length * 100)}% ${Math.round((i + 1) / cols.length * 100)}%`).join(',') + ')'
+    : '';
+  if (tags.includes('wish')) {
+    const dot = cols.length ? (stripes || cols[0]) : '';
+    return `<div class="pin wish"><span ${dot ? `style="--dot:${dot}"` : ''} class="${dot ? 'dotc' : ''}">${num}</span></div>`;
+  }
+  if (cols.length > 1) return `<div class="pin multi" style="background:${stripes}"><span>${num}</span></div>`;
+  return `<div class="pin ${kindClass(tags[0])}"><span>${num}</span></div>`;
+}
+
 function pinIcon(p) {
   const avg = avgOf(p.id);
   return L.divIcon({
     className: 'pin-wrap',
-    html: `<div class="pin ${kindClass(p.kind)}"><span>${avg !== null ? esc(Math.round(avg)) : ''}</span></div>`,
+    html: pinHtml(p, avg),
     iconSize: [32, 40], iconAnchor: [16, 38]
   });
 }
@@ -345,16 +370,18 @@ function closeSheet() {
 
 /* Nové / upravit místo */
 function placeForm(p, suggested = '', kindDefault = 'memory') {
-  const kind = p ? p.kind : kindDefault;
+  const sel = p ? tagsOf(p) : [kindDefault];
+  const kind = sel.includes('wish') ? 'wish' : sel[0];
   return `
   <div class="sh-head"><h2>${p ? 'Upravit místo' : 'Nový špendlík'}</h2><button class="close" data-act="closeSheet" aria-label="Zavřít">×</button></div>
   <form class="form" id="placeForm">
-    <div class="seg" role="radiogroup">
-      <button type="button" class="${kind === 'memory' ? 'on' : ''}" data-kind="memory">Byli jsme tu</button>
-      <button type="button" class="${kind === 'date' ? 'on' : ''}" data-kind="date">Date</button>
-      <button type="button" class="${kind === 'restaurant' ? 'on' : ''}" data-kind="restaurant">Restaurace</button>
-      <button type="button" class="${kind === 'spicy' ? 'on' : ''}" data-kind="spicy">Spicy time</button>
-      <button type="button" class="${kind === 'wish' ? 'on' : ''}" data-kind="wish">Chceme jet</button>
+    <p class="muted" style="margin:0;font-size:14px">Můžeš vybrat i víc označení najednou.</p>
+    <div class="seg" role="group">
+      <button type="button" class="${sel.includes('memory') ? 'on' : ''}" data-kind="memory">Byli jsme tu</button>
+      <button type="button" class="${sel.includes('date') ? 'on' : ''}" data-kind="date">Date</button>
+      <button type="button" class="${sel.includes('restaurant') ? 'on' : ''}" data-kind="restaurant">Restaurace</button>
+      <button type="button" class="${sel.includes('spicy') ? 'on' : ''}" data-kind="spicy">Spicy time</button>
+      <button type="button" class="${sel.includes('wish') ? 'on' : ''}" data-kind="wish">Chceme jet</button>
     </div>
     <label>Název<input id="fTitle" required maxlength="80" value="${esc(p ? p.title : suggested)}" placeholder="Např. Vyhlídka nad Vltavou"></label>
     <label id="fDateWrap" ${kind === 'wish' ? 'hidden' : ''}>Kdy<input id="fDate" type="date" value="${esc(p ? (p.visited_on || '') : todayStr())}"></label>
@@ -365,11 +392,11 @@ function placeForm(p, suggested = '', kindDefault = 'memory') {
 
 function bindPlaceForm(onSave) {
   const form = $('#placeForm');
-  let kind = $('.seg .on', form).dataset.kind;
+  const picked = () => $$('.seg .on', form).map(b => b.dataset.kind);
   $$('.seg button', form).forEach(b => b.addEventListener('click', () => {
-    kind = b.dataset.kind;
-    $$('.seg button', form).forEach(x => x.classList.toggle('on', x === b));
-    $('#fDateWrap').hidden = kind === 'wish';
+    b.classList.toggle('on');
+    if (!picked().length) b.classList.add('on'); // aspoň jedno označení
+    $('#fDateWrap').hidden = picked().includes('wish');
   }));
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -377,7 +404,9 @@ function bindPlaceForm(onSave) {
     if (!title) return;
     const btn = $('button[type=submit]', form);
     btn.disabled = true; btn.textContent = 'Ukládám…';
-    await onSave({ title, kind, visited_on: kind === 'wish' ? null : ($('#fDate').value || null) });
+    const tags = TAG_ORDER.filter(t => picked().includes(t));
+    const kind = primaryOf(tags);
+    await onSave({ title, kind, tags, visited_on: kind === 'wish' ? null : ($('#fDate').value || null) });
     btn.disabled = false;
   });
 }
@@ -435,7 +464,7 @@ function renderDetail() {
 
   openSheet(`
     <div class="sh-head">
-      <div><span class="badge ${kindClass(p.kind)}">${kindLabel(p.kind)}</span></div>
+      <div class="badges">${badgesOf(p)}</div>
       <h2>${esc(p.title)}</h2>
       <p class="muted" style="margin:0">${p.visited_on ? esc(fmtDate(p.visited_on)) + ' · ' : ''}přidal(a) ${esc(nameOf(p.created_by))}${avg !== null ? ' · průměr ' + esc(avg) : ''}</p>
       <button class="close" data-act="closeSheet" aria-label="Zavřít">×</button>
@@ -455,12 +484,12 @@ function renderDetail() {
     <div class="sec">Komentáře</div>
     ${comments || '<p class="muted" style="margin:0 0 8px">Zatím bez komentáře.</p>'}
     <form class="cform" id="cForm">
-      <textarea id="cBody" placeholder="${p.kind === 'wish' ? 'Proč tam chceme…' : 'Co si z toho chceš pamatovat…'}" maxlength="2000"></textarea>
+      <textarea id="cBody" placeholder="${hasTag(p, 'wish') ? 'Proč tam chceme…' : 'Co si z toho chceš pamatovat…'}" maxlength="2000"></textarea>
       <button class="btn" type="submit">Přidat komentář</button>
     </form>
 
     <div class="actions">
-      ${p.kind === 'wish' ? '<button class="btn primary wide" data-act="visited">Už jsme tu byli ❤</button>' : ''}
+      ${hasTag(p, 'wish') ? '<button class="btn primary wide" data-act="visited">Už jsme tu byli ❤</button>' : ''}
       <button class="btn ghost" data-act="showOnMap">Ukázat na mapě</button>
       <a class="btn ghost" href="${esc(navUrl)}" target="_blank" rel="noopener">Navigovat</a>
       <button class="btn ghost" data-act="edit">Upravit</button>
@@ -489,18 +518,18 @@ function restaurantSection(p) {
         <button class="btn small ghost" data-act="unlinkRest">Odebrat</button></div>`
       : `<button class="btn small ghost" data-act="pickRest">+ Přidat restauraci</button>`}`;
   }
-  if (p.kind === 'restaurant') {
+  if (hasTag(p, 'restaurant')) {
     const visits = S.places.filter(x => x.restaurant_id === p.id)
       .sort((a, b) => (b.visited_on || '').localeCompare(a.visited_on || ''));
     if (!visits.length) return '';
     return `<div class="sec">Byli jsme tu při</div>
-      <div class="row">${visits.map(v => `<button class="rest-link ${kindClass(v.kind)}" data-act="openPlaceId" data-id="${esc(v.id)}">${esc(v.title)}${v.visited_on ? ' · ' + esc(fmtDate(v.visited_on)) : ''}</button>`).join('')}</div>`;
+      <div class="row">${visits.map(v => `<button class="rest-link ${kindClass(primaryOf(tagsOf(v)))}" data-act="openPlaceId" data-id="${esc(v.id)}">${esc(v.title)}${v.visited_on ? ' · ' + esc(fmtDate(v.visited_on)) : ''}</button>`).join('')}</div>`;
   }
   return '';
 }
 
 function openRestaurantPicker(p) {
-  const rests = S.places.filter(x => x.kind === 'restaurant').sort((a, b) => a.title.localeCompare(b.title, 'cs'));
+  const rests = S.places.filter(x => hasTag(x, 'restaurant') && x.id !== p.id).sort((a, b) => a.title.localeCompare(b.title, 'cs'));
   const backId = p.id;
   openSheet(`
     <div class="sh-head"><h2>Vybrat restauraci</h2><p class="muted" style="margin:0">k „${esc(p.title)}“</p>
@@ -566,7 +595,8 @@ $('#sheet').addEventListener('click', async e => {
     setTimeout(() => { map.invalidateSize(); map.setView([p.lat, p.lng], 16); }, 60);
   }
   if (act === 'visited') {
-    await sb.from('places').update({ kind: 'memory', visited_on: todayStr() }).eq('id', p.id);
+    const t = visitedTags(p);
+    await sb.from('places').update({ kind: primaryOf(t), tags: t, visited_on: todayStr() }).eq('id', p.id);
     await loadAll();
     toast('Přesunuto do vzpomínek ❤');
   }
@@ -729,7 +759,7 @@ function renderList() {
     return `<li><button class="card" data-open="${esc(p.id)}">
       <span class="thumb" ${url ? `style="background-image:url('${esc(url)}')"` : ''}>${url ? '' : '♥'}</span>
       <span><h3>${esc(p.title)}</h3>
-      <span class="meta"><span class="badge ${kindClass(p.kind)}">${kindLabel(p.kind)}</span>
+      <span class="meta">${badgesOf(p)}
       ${p.visited_on ? ' ' + esc(fmtDate(p.visited_on)) : ''}</span>
       <span class="scores">${sc}</span></span>
     </button></li>`;
@@ -824,9 +854,10 @@ $('#bList').addEventListener('click', async e => {
     const place = b.place_id && placeById(b.place_id);
     if (b.category === 'misto' && place) {
       // stav drží špendlík: splněno = „Byli jsme tu“
+      const t = nowDone ? visitedTags(place) : TAG_ORDER.filter(x => x === 'wish' || tagsOf(place).includes(x));
       await sb.from('places').update(nowDone
-        ? { kind: 'memory', visited_on: todayStr() }
-        : { kind: 'wish', visited_on: null }).eq('id', place.id);
+        ? { kind: primaryOf(t), tags: t, visited_on: todayStr() }
+        : { kind: 'wish', tags: t, visited_on: null }).eq('id', place.id);
     } else {
       await sb.from('bucket_items').update({ done_at: nowDone ? new Date().toISOString() : null }).eq('id', b.id);
     }
@@ -847,7 +878,7 @@ function openLinkSheet(b) {
     <button class="btn primary" style="width:100%" data-lact="new">Nový špendlík na mapě</button>
     ${places.length ? `<div class="sec">Nebo vyber existující místo</div>
     <ul class="pick">${places.map(p => `<li><button data-lact="pick" data-pid="${esc(p.id)}">${esc(p.title)}
-      <span class="muted" style="font-size:13px"> · ${kindLabel(p.kind)}</span></button></li>`).join('')}</ul>` : ''}`);
+      <span class="muted" style="font-size:13px"> · ${labelsOf(p)}</span></button></li>`).join('')}</ul>` : ''}`);
   $('#sheetBody').onclick = async e => {
     const el = e.target.closest('[data-lact]');
     if (!el) return;
@@ -908,11 +939,8 @@ function renderMe() {
   $('#meName').textContent = nameOf(S.me.id);
   $('#pinBtn').textContent = hasPin() ? 'Zrušit PIN' : 'Nastavit PIN';
   $('#mePartner').textContent = others.length ? 'Společně s ' + others.map(nameOf).join(', ') : 'Partner(ka) se zatím nepřihlásil(a). Pošli jí odkaz na aplikaci.';
-  const mem = S.places.filter(p => p.kind === 'memory').length;
-  const dates = S.places.filter(p => p.kind === 'date').length;
-  const wish = S.places.filter(p => p.kind === 'wish').length;
-  const rests = S.places.filter(p => p.kind === 'restaurant').length;
-  const spicy = S.places.filter(p => p.kind === 'spicy').length;
+  const cnt = t => S.places.filter(p => hasTag(p, t)).length;
+  const mem = cnt('memory'), dates = cnt('date'), wish = cnt('wish'), rests = cnt('restaurant'), spicy = cnt('spicy');
   const top = S.places.filter(p => avgOf(p.id) !== null).sort((a, b) => avgOf(b.id) - avgOf(a.id))[0];
   $('#stats').innerHTML = `
     <div class="stat"><b>${mem}</b><span>vzpomínek</span></div>

@@ -54,7 +54,8 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
 /* ---------- stav ---------- */
 const S = {
   me: null, started: false,
-  places: [], ratings: [], comments: [], photos: [], profiles: {},
+  places: [], ratings: [], comments: [], photos: [], profiles: {}, bucket: [],
+  bFilter: 'all', sortRev: false, placeCtx: null,
   urls: new Map(),
   mapFilter: 'all', listFilter: 'all', sort: 'new', q: '',
   openId: null, placing: false, pendingFiles: [], lbPhoto: null, fitted: false, urlsAt: 0
@@ -190,14 +191,16 @@ $('#deniedLogout').addEventListener('click', () => sb.auth.signOut());
 async function loadAll() {
   setSync('busy');
   const q = t => sb.from(t).select('*');
-  const [pl, ra, co, ph, pr] = await Promise.all([
+  const [pl, ra, co, ph, pr, bu] = await Promise.all([
     q('places').order('created_at', { ascending: false }), q('ratings'),
-    q('comments').order('created_at'), q('photos').order('created_at'), q('profiles')
+    q('comments').order('created_at'), q('photos').order('created_at'), q('profiles'),
+    q('bucket_items').order('created_at', { ascending: false })
   ]);
-  const err = [pl, ra, co, ph, pr].find(r => r.error);
+  const err = [pl, ra, co, ph, pr, bu].find(r => r.error);
   if (err) { setSync(''); toast('Nepodařilo se načíst data: ' + err.error.message); return; }
   S.places = pl.data; S.ratings = ra.data; S.comments = co.data; S.photos = ph.data;
   S.profiles = Object.fromEntries(pr.data.map(p => [p.id, p]));
+  S.bucket = bu.data;
   await refreshUrls();
   setSync('ok');
   render();
@@ -278,12 +281,16 @@ function renderMarkers() {
   }
 }
 
-function setPlacing(on) {
+function setPlacing(on, ctx = null) {
   S.placing = on;
+  if (on) S.placeCtx = ctx;
+  $('#placeBar p').innerHTML = ctx && ctx.title
+    ? '<b>Klepni do mapy</b>, kde je „' + esc(ctx.title) + '“, nebo:'
+    : '<b>Klepni do mapy</b>, kam dát špendlík, nebo:';
   $('#placeBar').hidden = !on;
   $('#fab').hidden = on;
   $('#view-map').classList.toggle('map-placing', on);
-  if (!on) { $('#searchResults').innerHTML = ''; $('#searchInput').value = ''; S.pendingFiles = []; }
+  if (!on) { $('#searchResults').innerHTML = ''; $('#searchInput').value = ''; S.pendingFiles = []; S.placeCtx = null; }
 }
 
 $('#fab').addEventListener('click', () => setPlacing(true));
@@ -329,11 +336,12 @@ function closeSheet() {
   $('#sheet').hidden = true;
   S.openId = null;
   S.pendingFiles = [];
+  S.placeCtx = null;
 }
 
 /* Nové / upravit místo */
-function placeForm(p, suggested = '') {
-  const kind = p ? p.kind : 'memory';
+function placeForm(p, suggested = '', kindDefault = 'memory') {
+  const kind = p ? p.kind : kindDefault;
   return `
   <div class="sh-head"><h2>${p ? 'Upravit místo' : 'Nový špendlík'}</h2><button class="close" data-act="closeSheet" aria-label="Zavřít">×</button></div>
   <form class="form" id="placeForm">
@@ -369,17 +377,21 @@ function bindPlaceForm(onSave) {
 
 async function newPlace(ll, suggested = '') {
   const files = S.pendingFiles.slice();
+  const ctx = S.placeCtx || {};
+  if (ctx.title && !suggested) suggested = ctx.title;
   S.placing = false;
   $('#placeBar').hidden = true; $('#fab').hidden = false;
   $('#view-map').classList.remove('map-placing');
-  openSheet(placeForm(null, suggested));
+  openSheet(placeForm(null, suggested, ctx.kind || 'memory'));
   if (!suggested) reverseName(ll).then(n => { const t = $('#fTitle'); if (t && !t.value && n) t.value = n; });
   bindPlaceForm(async vals => {
     const { data, error } = await sb.from('places').insert({ ...vals, lat: ll.lat, lng: ll.lng }).select().single();
     if (error) { toast('Neuložilo se: ' + error.message); return; }
     S.pendingFiles = [];
+    S.placeCtx = null;
     S.places.unshift(data);
     renderMarkers();
+    if (ctx.linkBucketId) await sb.from('bucket_items').update({ place_id: data.id }).eq('id', ctx.linkBucketId);
     if (files.length) await uploadPhotos(data.id, files);
     await loadAll();
     openDetail(data.id);
@@ -628,13 +640,17 @@ function renderList() {
   const q = S.q.toLowerCase();
   let arr = S.places.filter(p => matches(p, S.listFilter) && (!q || p.title.toLowerCase().includes(q) ||
     S.comments.some(c => c.place_id === p.id && c.body.toLowerCase().includes(q))));
+  const dateOf = p => p.visited_on || p.created_at.slice(0, 10);
+  const byNew = (a, b) => b.created_at.localeCompare(a.created_at);
   const cmp = {
-    new: (a, b) => b.created_at.localeCompare(a.created_at),
-    date: (a, b) => (b.visited_on || '').localeCompare(a.visited_on || ''),
-    top: (a, b) => (avgOf(b.id) ?? -1) - (avgOf(a.id) ?? -1),
-    az: (a, b) => a.title.localeCompare(b.title, 'cs')
+    new: byNew,
+    date: (a, b) => dateOf(b).localeCompare(dateOf(a)) || byNew(a, b),
+    top: (a, b) => ((avgOf(b.id) ?? -1) - (avgOf(a.id) ?? -1)) || byNew(a, b),
+    az: (a, b) => a.title.localeCompare(b.title, 'cs', { sensitivity: 'base' }) || byNew(a, b)
   }[S.sort];
   arr = arr.sort(cmp);
+  if (S.sortRev) arr.reverse();
+  $('#sortDir').textContent = S.sortRev ? '↑' : '↓';
   $('#listEmpty').hidden = arr.length > 0;
   $('#listEmpty').textContent = S.places.length ? 'Nic neodpovídá hledání.' : 'Zatím tu nic není. Přidej první špendlík na mapě.';
   $('#list').innerHTML = arr.map(p => {
@@ -659,7 +675,8 @@ $('#list').addEventListener('click', e => {
   if (b) openDetail(b.dataset.open);
 });
 $('#listSearch').addEventListener('input', e => { S.q = e.target.value.trim(); renderList(); });
-$('#listSort').addEventListener('change', e => { S.sort = e.target.value; renderList(); });
+$('#listSort').addEventListener('change', e => { S.sort = e.target.value; S.sortRev = false; renderList(); });
+$('#sortDir').addEventListener('click', () => { S.sortRev = !S.sortRev; renderList(); });
 
 function bindChips(sel, key, after) {
   $(sel).addEventListener('click', e => {
@@ -672,6 +689,152 @@ function bindChips(sel, key, after) {
 }
 bindChips('#mapChips', 'mapFilter', renderMarkers);
 bindChips('#listChips', 'listFilter', renderList);
+
+
+/* ---------- bucket list ---------- */
+const CATS = { zazitek: 'Zážitek', misto: 'Místo', jidlo: 'Jídlo a pití', adrenalin: 'Adrenalin', jine: 'Jiné' };
+
+function renderBucket() {
+  const all = S.bucket;
+  const arr = all.filter(b => S.bFilter === 'all' || b.category === S.bFilter).slice().sort((a, b) => {
+    if (!!a.done_at !== !!b.done_at) return a.done_at ? 1 : -1;
+    if (a.done_at) return b.done_at.localeCompare(a.done_at);
+    return b.created_at.localeCompare(a.created_at);
+  });
+  const done = all.filter(b => b.done_at).length;
+  $('#bCount').textContent = all.length ? `Splněno ${done} z ${all.length}` : '';
+  $('#bEmpty').hidden = arr.length > 0;
+  $('#bEmpty').textContent = all.length ? 'V téhle kategorii zatím nic není.' : 'Zatím žádné nápady. Napiš první nahoru.';
+  $('#bList').innerHTML = arr.map(b => {
+    const place = b.place_id && placeById(b.place_id);
+    const isDone = !!b.done_at;
+    let extra = '';
+    if (place) extra = `<button class="blink linked" data-bact="openPlace" data-id="${esc(b.id)}">${b.category === 'misto' ? 'Ukázat na mapě' : 'Špendlík: ' + esc(place.title)}</button>`;
+    else if (isDone) extra = `<button class="blink" data-bact="link" data-id="${esc(b.id)}">+ Přidat ke špendlíku</button>`;
+    return `<li class="bitem ${isDone ? 'done' : ''}">
+      <button class="check" data-bact="toggle" data-id="${esc(b.id)}" aria-label="${isDone ? 'Zrušit splnění' : 'Označit jako splněné'}"><span>${isDone ? '✓' : ''}</span></button>
+      <div class="btext">
+        <button class="btitle" data-bact="edit" data-id="${esc(b.id)}">${esc(b.title)}</button>
+        <div class="bmeta">
+          <span class="badge ${b.category === 'misto' ? 'wish' : ''}">${esc(CATS[b.category] || 'Jiné')}</span>
+          ${isDone ? `<span class="bdone">Splněno ${esc(fmtDate(b.done_at))}</span>` : ''}
+          ${extra}
+        </div>
+      </div>
+    </li>`;
+  }).join('');
+}
+
+$('#bForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('#bTitle').value.trim();
+  const category = $('#bCat').value;
+  if (!title) return;
+  if (category === 'misto') {
+    // Místo = špendlík „Chceme jet“; položka v bucket listu vznikne sama
+    $('#bTitle').value = '';
+    showView('map');
+    setPlacing(true, { title, kind: 'wish' });
+    toast('Najdi místo na mapě a klepni na něj');
+    return;
+  }
+  const { error } = await sb.from('bucket_items').insert({ title, category });
+  if (error) { toast('Neuložilo se: ' + error.message); return; }
+  $('#bTitle').value = '';
+  await loadAll();
+});
+
+bindChips('#bChips', 'bFilter', renderBucket);
+
+$('#bList').addEventListener('click', async e => {
+  const el = e.target.closest('[data-bact]');
+  if (!el) return;
+  const b = S.bucket.find(x => x.id === el.dataset.id);
+  if (!b) return;
+  const act = el.dataset.bact;
+
+  if (act === 'toggle') {
+    const nowDone = !b.done_at;
+    const place = b.place_id && placeById(b.place_id);
+    if (b.category === 'misto' && place) {
+      // stav drží špendlík: splněno = „Byli jsme tu“
+      await sb.from('places').update(nowDone
+        ? { kind: 'memory', visited_on: todayStr() }
+        : { kind: 'wish', visited_on: null }).eq('id', place.id);
+    } else {
+      await sb.from('bucket_items').update({ done_at: nowDone ? new Date().toISOString() : null }).eq('id', b.id);
+    }
+    if (nowDone) toast('Splněno ❤');
+    await loadAll();
+  }
+  if (act === 'openPlace') openDetail(b.place_id);
+  if (act === 'link') openLinkSheet(b);
+  if (act === 'edit') openBucketEdit(b);
+});
+
+function openLinkSheet(b) {
+  const places = S.places.slice().sort((x, y) => y.created_at.localeCompare(x.created_at));
+  S.openId = null;
+  openSheet(`
+    <div class="sh-head"><h2>Přidat ke špendlíku</h2><p class="muted" style="margin:0">${esc(b.title)}</p>
+      <button class="close" data-act="closeSheet" aria-label="Zavřít">×</button></div>
+    <button class="btn primary" style="width:100%" data-lact="new">Nový špendlík na mapě</button>
+    ${places.length ? `<div class="sec">Nebo vyber existující místo</div>
+    <ul class="pick">${places.map(p => `<li><button data-lact="pick" data-pid="${esc(p.id)}">${esc(p.title)}
+      <span class="muted" style="font-size:13px"> · ${p.kind === 'wish' ? 'Chceme jet' : 'Vzpomínka'}</span></button></li>`).join('')}</ul>` : ''}`);
+  $('#sheetBody').onclick = async e => {
+    const el = e.target.closest('[data-lact]');
+    if (!el) return;
+    $('#sheetBody').onclick = null;
+    if (el.dataset.lact === 'new') {
+      closeSheet();
+      showView('map');
+      setPlacing(true, { title: b.title, kind: 'memory', linkBucketId: b.id });
+      return;
+    }
+    await sb.from('bucket_items').update({ place_id: el.dataset.pid }).eq('id', b.id);
+    closeSheet();
+    await loadAll();
+    toast('Propojeno se špendlíkem');
+  };
+}
+
+function openBucketEdit(b) {
+  S.openId = null;
+  const isPlace = b.category === 'misto';
+  const opts = Object.entries(CATS).filter(([k]) => isPlace ? k === 'misto' : k !== 'misto')
+    .map(([k, v]) => `<option value="${k}" ${k === b.category ? 'selected' : ''}>${v}</option>`).join('');
+  openSheet(`
+    <div class="sh-head"><h2>Upravit nápad</h2><button class="close" data-act="closeSheet" aria-label="Zavřít">×</button></div>
+    <form class="form" id="beForm">
+      <label>Název<input id="beTitle" maxlength="120" required value="${esc(b.title)}"></label>
+      <label>Kategorie<select id="beCat" ${isPlace ? 'disabled' : ''}>${opts}</select></label>
+      ${isPlace ? '<p class="muted" style="margin:0">Tohle je špendlík „Chceme jet“. Název se změní i na mapě.</p>' : ''}
+      <button class="btn primary" type="submit">Uložit</button>
+      ${b.place_id && !isPlace ? '<button class="btn ghost" type="button" id="beUnlink">Odpojit od špendlíku</button>' : ''}
+      <button class="btn danger" type="button" id="beDelete">Smazat nápad</button>
+    </form>`);
+  $('#beForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const title = $('#beTitle').value.trim();
+    if (!title) return;
+    if (isPlace && b.place_id) await sb.from('places').update({ title }).eq('id', b.place_id);
+    else await sb.from('bucket_items').update({ title, category: $('#beCat').value }).eq('id', b.id);
+    closeSheet();
+    await loadAll();
+  });
+  const un = $('#beUnlink');
+  if (un) un.addEventListener('click', async () => {
+    await sb.from('bucket_items').update({ place_id: null }).eq('id', b.id);
+    closeSheet(); await loadAll();
+  });
+  $('#beDelete').addEventListener('click', async () => {
+    const ok = await ask({ title: 'Smazat „' + b.title + '“?', text: isPlace ? 'Špendlík na mapě zůstane, smaže se jen položka z bucket listu.' : 'Nejde to vrátit.', ok: 'Smazat', danger: true });
+    if (!ok) return;
+    await sb.from('bucket_items').delete().eq('id', b.id);
+    closeSheet(); await loadAll();
+  });
+}
 
 /* ---------- My dva ---------- */
 function renderMe() {
@@ -702,7 +865,7 @@ function saveBlob(blob, name) {
 function backupData() {
   return {
     app: 'spicybckt', version: 1, exportedAt: new Date().toISOString(),
-    profiles: Object.values(S.profiles), places: S.places, ratings: S.ratings, comments: S.comments, photos: S.photos
+    profiles: Object.values(S.profiles), places: S.places, ratings: S.ratings, comments: S.comments, photos: S.photos, bucket_items: S.bucket
   };
 }
 
@@ -755,7 +918,7 @@ $('#view-me').addEventListener('click', async e => {
 
 /* ---------- záložky ---------- */
 function showView(v) {
-  ['map', 'list', 'me'].forEach(x => { $('#view-' + x).hidden = x !== v; });
+  ['map', 'list', 'bckt', 'me'].forEach(x => { $('#view-' + x).hidden = x !== v; });
   $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.view === v));
   if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 30);
 }
@@ -764,6 +927,7 @@ $$('.tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.vie
 function render() {
   renderMarkers();
   renderList();
+  renderBucket();
   renderMe();
   if (S.openId && !$('#sheet').hidden && $('#cForm')) {
     const draft = $('#cBody').value;

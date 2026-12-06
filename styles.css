@@ -60,7 +60,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .views{position:relative;overflow:hidden}
 .view{position:absolute;inset:0}
 .scroll-y{overflow-y:auto;-webkit-overflow-scrolling:touch}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
 .tab{background:none;border:0;display:grid;justify-items:center;gap:2px;padding:9px 0 7px;font-size:12px;color:var(--muted);cursor:pointer;min-height:54px}
 .tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tab.on{color:var(--blush)}
@@ -178,3 +178,29 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .keypad{display:grid;grid-template-columns:repeat(3,72px);gap:14px;justify-content:center}
 .keypad button{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-size:26px;cursor:pointer}
 .keypad button:active{background:var(--wine)}
+
+/* Řazení */
+.sortrow{gap:6px;flex-wrap:nowrap}
+#sortDir{min-width:44px;padding:8px 12px;font-size:16px}
+
+/* Bucket list */
+.bform{display:grid;gap:8px}
+.bform .row{flex-wrap:nowrap}
+.bform select{flex:1}
+.small-txt{font-size:13px;margin:0}
+.blist{list-style:none;margin:0;padding:8px 16px 32px;display:grid;gap:8px;max-width:760px;margin-inline:auto}
+.bitem{display:grid;grid-template-columns:44px 1fr;gap:6px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px 12px 10px 6px}
+.check{width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center;padding:0}
+.check span{width:24px;height:24px;border-radius:50%;border:2px solid var(--blush);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700}
+.bitem.done .check span{background:var(--wine);border-color:var(--wine)}
+.btext{padding-top:10px;min-width:0}
+.btitle{background:none;border:0;padding:0;text-align:left;font-size:16px;font-weight:500;cursor:pointer;overflow-wrap:anywhere;width:100%}
+.bitem.done .btitle{color:#7d5a66;text-decoration:line-through;text-decoration-color:rgba(125,90,102,.6)}
+.bmeta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:13px;color:var(--muted)}
+.bmeta .badge{font-size:11px;padding:2px 8px}
+.bitem.done .bmeta .badge{opacity:.6}
+.bdone{color:#9a7383}
+.blink{background:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-height:32px;font-size:13px;cursor:pointer;color:var(--blush)}
+.blink.linked{border-color:var(--wine)}
+.pick{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:50dvh;overflow:auto}
+.pick button{width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}

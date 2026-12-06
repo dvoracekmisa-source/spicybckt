@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="spicybckt">
+<meta name="theme-color" content="#12070b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>spicybckt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:ital,opsz,wght@1,9..144,600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Přihlášení -->
+<section id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <div class="logo big">spicy<b>bckt</b></div>
+    <p class="auth-sub">Naše místa. Naše vzpomínky.</p>
+    <form id="authForm" autocomplete="on">
+      <label>E-mail<input id="authEmail" type="email" autocomplete="username" required></label>
+      <label>Heslo<input id="authPass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <button class="btn primary" type="submit" data-mode="login">Přihlásit se</button>
+      <button class="btn ghost" type="button" id="authSignup">Vytvořit účet</button>
+      <p id="authMsg" class="auth-msg" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<!-- Chybí nastavení -->
+<section id="setup" class="auth" hidden>
+  <div class="auth-card">
+    <div class="logo big">spicy<b>bckt</b></div>
+    <p class="auth-sub">Aplikace ještě není propojená s databází. Doplň adresu a klíč ze Supabase do souboru <code>config.js</code> (návod je v README).</p>
+  </div>
+</section>
+
+<!-- Účet bez přístupu -->
+<section id="denied" class="auth" hidden>
+  <div class="auth-card">
+    <div class="logo big">spicy<b>bckt</b></div>
+    <p class="auth-sub">Tenhle účet do aplikace nemá přístup.</p>
+    <button class="btn ghost" id="deniedLogout">Odhlásit se</button>
+  </div>
+</section>
+
+<!-- Zámek PINem -->
+<section id="lock" class="auth lock" hidden>
+  <div class="auth-card">
+    <div class="logo big">spicy<b>bckt</b></div>
+    <p class="auth-sub" id="lockMsg">Zadej PIN</p>
+    <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
+    <div class="keypad" id="keypad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <span></span><button>0</button><button data-k="del" aria-label="Smazat">⌫</button>
+    </div>
+    <button class="btn ghost small" id="lockForgot">Zapomněl(a) jsem PIN</button>
+  </div>
+</section>
+
+<!-- Aplikace -->
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="logo">spicy<b>bckt</b></div>
+    <span id="sync" class="sync" title="Synchronizace"></span>
+  </header>
+
+  <main class="views">
+    <section id="view-map" class="view">
+      <div id="map"></div>
+      <div class="chips floating" id="mapChips">
+        <button class="chip on" data-f="all">Vše</button>
+        <button class="chip" data-f="memory">Vzpomínky</button>
+        <button class="chip" data-f="wish">Chceme jet</button>
+      </div>
+      <div id="placeBar" class="place-bar" hidden>
+        <p><b>Klepni do mapy</b>, kam dát špendlík, nebo:</p>
+        <div class="row">
+          <button class="btn small" data-act="locate">Moje poloha</button>
+          <button class="btn small" data-act="fromPhoto">Z fotky</button>
+          <button class="btn small ghost" data-act="cancelPlace">Zrušit</button>
+        </div>
+        <form id="searchForm" class="search">
+          <input id="searchInput" type="search" placeholder="Hledat místo nebo adresu…" enterkeyhint="search">
+        </form>
+        <ul id="searchResults" class="results"></ul>
+      </div>
+      <button id="fab" class="fab" aria-label="Přidat špendlík">+</button>
+    </section>
+
+    <section id="view-list" class="view scroll-y" hidden>
+      <div class="list-head">
+        <input id="listSearch" type="search" placeholder="Hledat v našich místech…">
+        <div class="row between">
+          <div class="chips" id="listChips">
+            <button class="chip on" data-f="all">Vše</button>
+            <button class="chip" data-f="memory">Vzpomínky</button>
+            <button class="chip" data-f="wish">Chceme jet</button>
+          </div>
+          <select id="listSort" aria-label="Řazení">
+            <option value="new">Nejnovější</option>
+            <option value="date">Podle data</option>
+            <option value="top">Nejlepší hodnocení</option>
+            <option value="az">A–Z</option>
+          </select>
+        </div>
+      </div>
+      <ul id="list" class="cards"></ul>
+      <p id="listEmpty" class="empty" hidden>Zatím tu nic není. Přidej první špendlík na mapě.</p>
+    </section>
+
+    <section id="view-me" class="view scroll-y" hidden>
+      <div class="me">
+        <h2 id="meName">Ty</h2>
+        <p id="mePartner" class="muted"></p>
+        <div class="stats" id="stats"></div>
+        <div class="box">
+          <h3>Záloha</h3>
+          <p class="muted">Stáhne všechna místa, hodnocení, komentáře i fotky do jednoho ZIP souboru. Dělejte si ji třeba jednou za měsíc.</p>
+          <button class="btn primary" data-act="backup">Stáhnout zálohu (s fotkami)</button>
+          <button class="btn ghost" data-act="backupLite">Jen data bez fotek</button>
+          <p id="backupMsg" class="muted" role="status"></p>
+        </div>
+        <div class="box">
+          <h3>Účet</h3>
+          <button class="btn ghost" data-act="rename">Změnit jméno</button>
+          <button class="btn ghost" data-act="pin" id="pinBtn">Nastavit PIN</button>
+          <button class="btn ghost" data-act="logout">Odhlásit se</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button class="tab on" data-view="map"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/></svg>Mapa</button>
+    <button class="tab" data-view="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Seznam</button>
+    <button class="tab" data-view="me"><svg viewBox="0 0 24 24"><path d="M12 20.5s-8-4.7-8-10.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.9c0 5.9-8 10.6-8 10.6Z"/></svg>My dva</button>
+  </nav>
+</div>
+
+<!-- Spodní panel (detail / formulář) -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-bg" data-act="closeSheet"></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true">
+    <div class="grab"></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<!-- Fotka na celou obrazovku -->
+<div id="lightbox" class="lightbox" hidden>
+  <img id="lbImg" alt="">
+  <div class="lb-bar">
+    <button class="btn small ghost" data-act="lbDelete">Smazat fotku</button>
+    <button class="btn small" data-act="lbClose">Zavřít</button>
+  </div>
+</div>
+
+<!-- Dialog -->
+<div id="dialog" class="dialog" hidden>
+  <div class="dialog-card">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgText" class="muted"></p>
+    <input id="dlgInput" type="text" hidden>
+    <div class="row end">
+      <button class="btn ghost" id="dlgCancel">Zrušit</button>
+      <button class="btn primary" id="dlgOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+<input type="file" id="photoInput" accept="image/*" multiple hidden>
+<input type="file" id="gpsInput" accept="image/*" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

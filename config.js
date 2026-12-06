@@ -1,0 +1,1 @@
+window.SPICY_CONFIG = { supabaseUrl: 'https://ciggycckxqzdmzpiacos.supabase.co', supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNpZ2d5Y2NreHF6ZG16cGlhY29zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NTkxODQsImV4cCI6MjExMjEzNTE4NH0.fl3B_PAbBtt10YrzRcAO6tnD6AZjQgmV27S7syWqlOg' };

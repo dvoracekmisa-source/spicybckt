@@ -69,6 +69,8 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 /* Mapa */
 #map{position:absolute;inset:0;background:#0d0508}
 .leaflet-container{background:#0d0508;font-family:inherit}
+/* světlá OSM mapa převedená do noční vínové */
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5) sepia(.25) hue-rotate(-25deg)}
 .leaflet-control-attribution{background:rgba(18,7,11,.7)!important;color:#9a7080!important;font-size:10px}
 .leaflet-control-attribution a{color:#c99aaa!important}
 .leaflet-bar a{background:var(--panel)!important;color:var(--ink)!important;border-color:var(--line)!important}

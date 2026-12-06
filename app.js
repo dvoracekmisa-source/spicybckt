@@ -243,9 +243,9 @@ const matches = (p, f) => f === 'all' || p.kind === f;
 /* ---------- mapa ---------- */
 function initMap() {
   map = L.map('map', { zoomControl: false, attributionControl: true }).setView([50.0755, 14.4378], 12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 20, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
   L.control.zoom({ position: 'bottomleft' }).addTo(map);
   markerLayer = L.layerGroup().addTo(map);

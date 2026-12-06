@@ -214,6 +214,10 @@ async function refreshUrls() {
 
 async function ensureProfile() {
   if (S.profiles[S.me.id] && S.profiles[S.me.id].display_name) return;
+  // ověř přímo v databázi, ať se neptáme znovu kvůli nenačteným datům
+  const { data, error } = await sb.from('profiles').select('id, display_name').eq('id', S.me.id).maybeSingle();
+  if (error) return;
+  if (data && data.display_name) { S.profiles[S.me.id] = data; renderMe(); return; }
   const name = await ask({ title: 'Jak ti máme říkat?', text: 'Jméno se ukáže u tvých hodnocení a komentářů.', input: '', ok: 'Uložit' });
   await saveName(name || S.me.email.split('@')[0]);
 }

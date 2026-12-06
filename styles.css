@@ -114,7 +114,9 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .me{padding:22px 16px 40px;display:grid;gap:16px;max-width:620px;margin:0 auto}
 .me h2{font:italic 600 34px/1.1 "Fraunces",Georgia,serif;color:var(--blush)}
 .me p{margin:0}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.stat{padding:12px 4px}
+.stat span{font-size:12px}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 10px;text-align:center}
 .stat b{display:block;font-size:28px;color:var(--ink)}
 .stat span{font-size:13px;color:var(--muted)}
@@ -153,7 +155,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .actions .wide{grid-column:1/-1}
 .actions a{text-decoration:none;display:grid;place-items:center}
 .form{display:grid;gap:14px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--panel2);padding:4px;border-radius:14px}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:var(--panel2);padding:4px;border-radius:14px}
 .seg button{border:0;background:none;border-radius:10px;padding:10px;min-height:44px;cursor:pointer;font-weight:500}
 .seg button.on{background:var(--crimson);color:#fff}
 
@@ -211,3 +213,16 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px}
 .chip.on[data-f="date"]{background:#22a35f;border-color:#22a35f}
 @media(max-width:380px){.stat b{font-size:22px}.stat span{font-size:12px}}
 .seg button.on[data-kind="date"]{background:#22a35f}
+
+/* Restaurace – modré */
+.pin.restaurant{background:linear-gradient(135deg,#6fb6ff,#2a7de1 60%,#174a91);border-color:#d8ecff}
+.badge.restaurant{background:#163f73;color:#d3e8ff}
+.chip.on[data-f="restaurant"]{background:#2a7de1;border-color:#2a7de1}
+.seg button.on[data-kind="restaurant"]{background:#2a7de1}
+.rest-link{background:#163f73;color:#d3e8ff;border:0;border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;font-weight:500;cursor:pointer;text-align:left}
+.rest-link.date{background:#14532f;color:#c8f7da}
+.rest-link:not(.date):not(.restaurant)[data-act="openPlaceId"]{background:var(--wine);color:#ffd3df}
+@media(max-width:430px){.stat b{font-size:22px}.stat span{font-size:11px}}
+.chips.floating{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-right:-12px;padding-right:12px}
+.chips.floating::-webkit-scrollbar{display:none}
+.chips.floating .chip{flex:none}

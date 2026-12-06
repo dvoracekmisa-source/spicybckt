@@ -246,9 +246,10 @@ const avgOf = pid => {
 const photosOf = pid => S.photos.filter(p => p.place_id === pid);
 const placeById = id => S.places.find(p => p.id === id);
 const matches = (p, f) => f === 'all' || p.kind === f;
-const KIND_LABEL = { memory: 'Vzpomínka', date: 'Date', wish: 'Chceme jet' };
+const KIND_LABEL = { memory: 'Vzpomínka', date: 'Date', restaurant: 'Restaurace', wish: 'Chceme jet' };
 const kindLabel = k => KIND_LABEL[k] || 'Vzpomínka';
-const kindClass = k => (k === 'wish' || k === 'date') ? k : '';
+const kindClass = k => (k === 'wish' || k === 'date' || k === 'restaurant') ? k : '';
+const canHaveRestaurant = p => p.kind === 'memory' || p.kind === 'date';
 
 /* ---------- mapa ---------- */
 function initMap() {
@@ -351,6 +352,7 @@ function placeForm(p, suggested = '', kindDefault = 'memory') {
     <div class="seg" role="radiogroup">
       <button type="button" class="${kind === 'memory' ? 'on' : ''}" data-kind="memory">Byli jsme tu</button>
       <button type="button" class="${kind === 'date' ? 'on' : ''}" data-kind="date">Date</button>
+      <button type="button" class="${kind === 'restaurant' ? 'on' : ''}" data-kind="restaurant">Restaurace</button>
       <button type="button" class="${kind === 'wish' ? 'on' : ''}" data-kind="wish">Chceme jet</button>
     </div>
     <label>Název<input id="fTitle" required maxlength="80" value="${esc(p ? p.title : suggested)}" placeholder="Např. Vyhlídka nad Vltavou"></label>
@@ -396,9 +398,10 @@ async function newPlace(ll, suggested = '') {
     S.places.unshift(data);
     renderMarkers();
     if (ctx.linkBucketId) await sb.from('bucket_items').update({ place_id: data.id }).eq('id', ctx.linkBucketId);
+    if (ctx.linkRestaurantFor) await sb.from('places').update({ restaurant_id: data.id }).eq('id', ctx.linkRestaurantFor);
     if (files.length) await uploadPhotos(data.id, files);
     await loadAll();
-    openDetail(data.id);
+    openDetail(ctx.linkRestaurantFor || data.id);
     toast('Špendlík přidán');
   });
 }
@@ -437,6 +440,8 @@ function renderDetail() {
       <button class="close" data-act="closeSheet" aria-label="Zavřít">×</button>
     </div>
 
+    ${restaurantSection(p)}
+
     <div class="sec">Fotky</div>
     <div class="gallery">
       ${phs.map(ph => S.urls.get(ph.path) ? `<img src="${esc(S.urls.get(ph.path))}" data-act="photo" data-id="${esc(ph.id)}" alt="" loading="lazy">` : '').join('')}
@@ -472,6 +477,55 @@ function renderDetail() {
   });
 }
 
+
+/* Restaurace u vzpomínky / date, a opačně */
+function restaurantSection(p) {
+  if (canHaveRestaurant(p)) {
+    const r = p.restaurant_id && placeById(p.restaurant_id);
+    return `<div class="sec">Restaurace</div>
+      ${r ? `<div class="row"><button class="rest-link" data-act="openRest">${esc(r.title)}${avgOf(r.id) !== null ? ' · ' + esc(avgOf(r.id)) : ''}</button>
+        <button class="btn small ghost" data-act="pickRest">Změnit</button>
+        <button class="btn small ghost" data-act="unlinkRest">Odebrat</button></div>`
+      : `<button class="btn small ghost" data-act="pickRest">+ Přidat restauraci</button>`}`;
+  }
+  if (p.kind === 'restaurant') {
+    const visits = S.places.filter(x => x.restaurant_id === p.id)
+      .sort((a, b) => (b.visited_on || '').localeCompare(a.visited_on || ''));
+    if (!visits.length) return '';
+    return `<div class="sec">Byli jsme tu při</div>
+      <div class="row">${visits.map(v => `<button class="rest-link ${kindClass(v.kind)}" data-act="openPlaceId" data-id="${esc(v.id)}">${esc(v.title)}${v.visited_on ? ' · ' + esc(fmtDate(v.visited_on)) : ''}</button>`).join('')}</div>`;
+  }
+  return '';
+}
+
+function openRestaurantPicker(p) {
+  const rests = S.places.filter(x => x.kind === 'restaurant').sort((a, b) => a.title.localeCompare(b.title, 'cs'));
+  const backId = p.id;
+  openSheet(`
+    <div class="sh-head"><h2>Vybrat restauraci</h2><p class="muted" style="margin:0">k „${esc(p.title)}“</p>
+      <button class="close" data-act="closeSheet" aria-label="Zavřít">×</button></div>
+    <button class="btn primary" style="width:100%" data-ract="new">Nová restaurace na mapě</button>
+    ${rests.length ? `<div class="sec">Vaše restaurace</div>
+      <ul class="pick">${rests.map(r => `<li><button data-ract="pick" data-rid="${esc(r.id)}">${esc(r.title)}${avgOf(r.id) !== null ? `<span class="muted" style="font-size:13px"> · ${esc(avgOf(r.id))}</span>` : ''}</button></li>`).join('')}</ul>`
+      : '<p class="muted">Zatím nemáte žádnou restauraci. Přidej ji na mapu.</p>'}`);
+  S.openId = null;
+  $('#sheetBody').onclick = async e => {
+    const el = e.target.closest('[data-ract]');
+    if (!el) return;
+    $('#sheetBody').onclick = null;
+    if (el.dataset.ract === 'new') {
+      closeSheet();
+      showView('map');
+      setPlacing(true, { kind: 'restaurant', linkRestaurantFor: backId });
+      toast('Najdi restauraci na mapě a klepni na ni');
+      return;
+    }
+    await sb.from('places').update({ restaurant_id: el.dataset.rid }).eq('id', backId);
+    await loadAll();
+    openDetail(backId);
+  };
+}
+
 /* Akce v panelu (delegace) */
 $('#sheet').addEventListener('click', async e => {
   const el = e.target.closest('[data-act]');
@@ -492,6 +546,13 @@ $('#sheet').addEventListener('click', async e => {
     await loadAll();
   }
   if (act === 'addPhoto') $('#photoInput').click();
+  if (act === 'openRest' && p.restaurant_id) openDetail(p.restaurant_id);
+  if (act === 'openPlaceId') openDetail(el.dataset.id);
+  if (act === 'pickRest') openRestaurantPicker(p);
+  if (act === 'unlinkRest') {
+    await sb.from('places').update({ restaurant_id: null }).eq('id', p.id);
+    await loadAll();
+  }
   if (act === 'photo') openLightbox(el.dataset.id);
   if (act === 'delComment') {
     if (await ask({ title: 'Smazat komentář?', ok: 'Smazat', danger: true })) {
@@ -849,10 +910,12 @@ function renderMe() {
   const mem = S.places.filter(p => p.kind === 'memory').length;
   const dates = S.places.filter(p => p.kind === 'date').length;
   const wish = S.places.filter(p => p.kind === 'wish').length;
+  const rests = S.places.filter(p => p.kind === 'restaurant').length;
   const top = S.places.filter(p => avgOf(p.id) !== null).sort((a, b) => avgOf(b.id) - avgOf(a.id))[0];
   $('#stats').innerHTML = `
     <div class="stat"><b>${mem}</b><span>vzpomínek</span></div>
     <div class="stat"><b>${dates}</b><span>dates</span></div>
+    <div class="stat"><b>${rests}</b><span>restaurací</span></div>
     <div class="stat"><b>${wish}</b><span>přání</span></div>
     <div class="stat"><b>${S.photos.length}</b><span>fotek</span></div>
     ${top ? `<p class="top-place muted" style="grid-column:1/-1;margin:4px 0 0">Nejvýš hodnocené: <b style="color:var(--ink)">${esc(top.title)}</b> (${esc(avgOf(top.id))})</p>` : ''}`;
